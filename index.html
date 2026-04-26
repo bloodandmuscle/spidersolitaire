@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spider Solitaire</title>
+<style>
+/* ══════════════════════════════
+   CSS VARIABLES & RESET
+══════════════════════════════ */
+:root {
+  --felt:        #1a5c2e;
+  --felt-dark:   #0f3d1d;
+  --felt-light:  #226b38;
+  --card-w:      72px;
+  --card-h:      100px;
+  --card-r:      7px;
+  --overlap:     26px;
+  --overlap-min: 16px;
+  --gold:        #d4a853;
+  --gold-dim:    rgba(212,168,83,0.18);
+  --ui-bg:       rgba(0,0,0,0.38);
+  --shadow:      0 3px 10px rgba(0,0,0,0.45);
+  --red:         #c0112b;
+  --black:       #111;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;}
+body{
+  background:radial-gradient(ellipse at 50% 30%,var(--felt-light) 0%,var(--felt) 45%,var(--felt-dark) 100%);
+  font-family:'Georgia',serif;
+  user-select:none;
+  touch-action:none;
+  display:flex;
+  flex-direction:column;
+}
+/* felt weave */
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:
+    repeating-linear-gradient( 45deg,rgba(255,255,255,.012) 0,rgba(255,255,255,.012) 1px,transparent 1px,transparent 7px),
+    repeating-linear-gradient(-45deg,rgba(255,255,255,.012) 0,rgba(255,255,255,.012) 1px,transparent 1px,transparent 7px);
+}
+
+/* ══════════════════════════════
+   HUD
+══════════════════════════════ */
+#hud{
+  position:relative;z-index:20;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;
+  padding:8px 16px;
+  background:var(--ui-bg);
+  border-bottom:1px solid rgba(255,255,255,.07);
+  backdrop-filter:blur(6px);
+  flex-shrink:0;
+}
+#hud-title{
+  color:var(--gold);font-size:1.25rem;letter-spacing:3px;
+  text-shadow:0 2px 8px rgba(0,0,0,.7);white-space:nowrap;
+}
+.hud-stats{
+  display:flex;gap:16px;color:#cce8d4;font-size:.82rem;flex-wrap:wrap;
+}
+.hud-stat{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1;}
+.hud-stat .lbl{font-size:.65rem;opacity:.65;letter-spacing:1px;text-transform:uppercase;}
+.hud-stat .val{color:var(--gold);font-weight:bold;font-size:.95rem;}
+.hud-btns{display:flex;gap:6px;flex-wrap:wrap;}
+.btn{
+  background:linear-gradient(135deg,#2e7d46,#1a5c2e);
+  color:#d4f0dc;border:1px solid rgba(255,255,255,.18);
+  padding:6px 14px;border-radius:18px;cursor:pointer;
+  font-size:.78rem;letter-spacing:.8px;
+  transition:background .18s,transform .12s,box-shadow .12s;
+  box-shadow:0 2px 8px rgba(0,0,0,.4);white-space:nowrap;
+}
+.btn:hover{background:linear-gradient(135deg,#369952,#226b38);transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.5);}
+.btn:active{transform:translateY(0);}
+.btn:disabled{opacity:.4;cursor:default;transform:none;}
+
+/* difficulty badge */
+#diff-badge{
+  padding:4px 10px;border-radius:12px;font-size:.72rem;letter-spacing:1px;
+  border:1px solid currentColor;
+}
+.diff-1{color:#6ecf8e;border-color:#6ecf8e;}
+.diff-2{color:#f0b84a;border-color:#f0b84a;}
+.diff-4{color:#e05050;border-color:#e05050;}
+
+/* ══════════════════════════════
+   TABLE AREA
+══════════════════════════════ */
+#table{
+  position:relative;z-index:1;
+  flex:1;overflow:hidden;
+  display:flex;flex-direction:column;
+  padding:10px 10px 6px;gap:8px;
+}
+
+/* ── Top Row ── */
+#top-row{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-shrink:0;
+}
+#foundation-area{display:flex;gap:5px;flex-wrap:wrap;}
+.f-slot{
+  width:var(--card-w);height:var(--card-h);
+  border:2px dashed rgba(255,255,255,.22);border-radius:var(--card-r);
+  background:rgba(0,0,0,.13);
+  display:flex;align-items:center;justify-content:center;
+  color:rgba(255,255,255,.2);font-size:1.5rem;position:relative;
+  transition:border-color .3s,background .3s;
+}
+.f-slot.filled{border-color:var(--gold);background:var(--gold-dim);}
+.f-slot .f-sym{font-size:1.6rem;}
+.f-slot .f-lbl{position:absolute;bottom:3px;right:5px;font-size:.62rem;color:var(--gold);}
+
+/* stock */
+#stock-wrap{position:relative;flex-shrink:0;}
+#stock{
+  width:var(--card-w);height:var(--card-h);
+  border-radius:var(--card-r);
+  cursor:pointer;position:relative;
+  transition:transform .15s,filter .15s;
+}
+#stock:hover{transform:scale(1.05);filter:brightness(1.1);}
+#stock:active{transform:scale(.98);}
+#stock.empty{
+  background:rgba(0,0,0,.18);
+  border:2px dashed rgba(255,255,255,.18);
+  cursor:not-allowed;
+}
+#stock.empty:hover{transform:none;filter:none;}
+#stock-lbl{
+  position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);
+  color:rgba(255,255,255,.55);font-size:.7rem;white-space:nowrap;
+}
+
+/* ── Tableau ── */
+#tableau-wrap{flex:1;overflow:hidden;position:relative;}
+#tableau{
+  display:flex;gap:7px;align-items:flex-start;
+  height:100%;padding-bottom:8px;
+  overflow-x:auto;overflow-y:hidden;
+}
+#tableau::-webkit-scrollbar{height:5px;}
+#tableau::-webkit-scrollbar-track{background:rgba(0,0,0,.2);border-radius:3px;}
+#tableau::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px;}
+
+.col{
+  width:var(--card-w);flex-shrink:0;
+  position:relative;min-height:var(--card-h);
+}
+.col-placeholder{
+  width:var(--card-w);height:var(--card-h);
+  border:2px dashed rgba(255,255,255,.13);
+  border-radius:var(--card-r);background:rgba(0,0,0,.09);
+}
+/* drop highlight */
+.col.drop-ok   { outline:2px solid rgba(100,220,120,.75);outline-offset:2px;border-radius:var(--card-r); }
+.col.drop-bad  { outline:2px solid rgba(220,80,80,.5);outline-offset:2px;border-radius:var(--card-r); }
+
+/* ══════════════════════════════
+   CARDS
+══════════════════════════════ */
+.card{
+  width:var(--card-w);height:var(--card-h);
+  border-radius:var(--card-r);
+  position:absolute;left:0;
+  box-shadow:var(--shadow);
+  will-change:transform;
+  transition:box-shadow .12s;
+}
+/* face-down */
+.card.fd{
+  background:linear-gradient(140deg,#1c3f6e 0%,#0d2240 55%,#1c3f6e 100%);
+  border:1px solid rgba(255,255,255,.1);cursor:default;
+}
+.card.fd::after{
+  content:'';position:absolute;inset:5px;border-radius:4px;
+  border:1px solid rgba(255,255,255,.08);
+  background:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0,rgba(255,255,255,.035) 2px,transparent 2px,transparent 6px);
+}
+/* face-up */
+.card.fu{
+  background:#fff;border:1px solid #bbb;
+  display:flex;flex-direction:column;
+  cursor:grab;
+}
+.card.fu:hover{box-shadow:0 6px 20px rgba(0,0,0,.55);}
+.card.fu.dragging{opacity:.35;cursor:grabbing;}
+
+.card .ct{font-size:.82rem;font-weight:700;line-height:1;padding:3px 4px;white-space:pre;}
+.card .cc{flex:1;display:flex;align-items:center;justify-content:center;font-size:1.5rem;line-height:1;pointer-events:none;}
+.card .cb{margin-top:auto;transform:rotate(180deg);font-size:.82rem;font-weight:700;line-height:1;padding:3px 4px;white-space:pre;}
+
+.card.S{color:var(--black);}
+.card.H{color:var(--red);}
+.card.D{color:var(--red);}
+.card.C{color:var(--black);}
+
+/* valid-move indicator on top card */
+.card.fu.can-drop-here{
+  box-shadow:0 0 0 2px rgba(100,220,120,.8),var(--shadow);
+}
+
+/* ── Drag Ghost ── */
+#ghost{
+  position:fixed;pointer-events:none;z-index:9999;
+  display:none;transform-origin:top left;
+}
+#ghost .card{
+  position:relative!important;top:auto!important;left:auto!important;
+  display:block;margin-top:calc(-1 * var(--card-h) + var(--overlap));
+  box-shadow:0 8px 24px rgba(0,0,0,.65);
+}
+#ghost .card:first-child{margin-top:0;}
+
+/* ══════════════════════════════
+   MODALS
+══════════════════════════════ */
+.overlay{
+  display:none;position:fixed;inset:0;z-index:500;
+  background:rgba(0,0,0,.78);backdrop-filter:blur(3px);
+  align-items:center;justify-content:center;
+}
+.overlay.show{display:flex;}
+.modal{
+  background:linear-gradient(160deg,#1a3d28,#0f2518);
+  border:1px solid rgba(255,255,255,.12);border-radius:16px;
+  padding:32px 36px;max-width:440px;width:90%;
+  box-shadow:0 20px 60px rgba(0,0,0,.7);
+  display:flex;flex-direction:column;align-items:center;gap:18px;
+  animation:modalIn .25s ease;
+}
+@keyframes modalIn{from{transform:scale(.9);opacity:0;}to{transform:scale(1);opacity:1;}}
+.modal h2{color:var(--gold);font-size:1.5rem;letter-spacing:2px;text-align:center;}
+.modal p{color:#b8dfc4;font-size:.9rem;text-align:center;line-height:1.6;}
+.modal-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;}
+
+/* Difficulty cards */
+.diff-card{
+  background:rgba(255,255,255,.05);border:2px solid rgba(255,255,255,.15);
+  border-radius:12px;padding:14px 20px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+  transition:all .2s;min-width:110px;
+}
+.diff-card:hover{border-color:var(--gold);background:var(--gold-dim);transform:translateY(-2px);}
+.diff-card .dc-suits{font-size:1.4rem;letter-spacing:2px;}
+.diff-card .dc-name{color:var(--gold);font-size:.8rem;letter-spacing:1px;}
+.diff-card .dc-desc{color:#8cb8a0;font-size:.68rem;text-align:center;}
+
+/* Win screen */
+#win-screen h2{font-size:2.5rem;}
+.score-breakdown{
+  display:grid;grid-template-columns:1fr auto;gap:4px 20px;
+  width:100%;font-size:.82rem;color:#b8dfc4;
+}
+.score-breakdown .sb-val{color:var(--gold);font-weight:bold;text-align:right;}
+.score-total{font-size:1.3rem;color:var(--gold);font-weight:bold;margin-top:4px;}
+
+/* ══════════════════════════════
+   COMPLETE ANIMATION
+══════════════════════════════ */
+@keyframes flyAway{
+  0%  {transform:scale(1);opacity:1;}
+  40% {transform:scale(1.08) translateY(-10px);opacity:.9;}
+  100%{transform:scale(.3) translateY(-300px) translateX(200px);opacity:0;}
+}
+.card.completing{animation:flyAway .45s ease-in forwards;pointer-events:none;}
+
+/* ══════════════════════════════
+   TOAST
+══════════════════════════════ */
+#toast{
+  position:fixed;bottom:20px;left:50%;
+  transform:translateX(-50%) translateY(60px);
+  background:rgba(15,30,20,.92);color:#d4f0dc;
+  padding:9px 20px;border-radius:20px;font-size:.82rem;
+  border:1px solid rgba(255,255,255,.1);
+  z-index:300;transition:transform .25s;pointer-events:none;
+  white-space:nowrap;
+}
+#toast.show{transform:translateX(-50%) translateY(0);}
+
+/* ══════════════════════════════
+   SCROLLABLE TABLEAU HELPER
+══════════════════════════════ */
+#tableau-wrap{overflow:hidden;}
+</style>
+</head>
+<body>
+
+<!-- ══ HUD ══ -->
+<div id="hud">
+  <span id="hud-title">♠ SPIDER</span>
+
+  <div class="hud-stats">
+    <div class="hud-stat"><span class="lbl">Skor</span><span class="val" id="s-score">500</span></div>
+    <div class="hud-stat"><span class="lbl">Hamle</span><span class="val" id="s-moves">0</span></div>
+    <div class="hud-stat"><span class="lbl">Süre</span><span class="val" id="s-time">0:00</span></div>
+    <div class="hud-stat"><span class="lbl">Deste</span><span class="val" id="s-stock">5</span></div>
+    <div class="hud-stat"><span class="lbl">Tamamlanan</span><span class="val" id="s-found">0/8</span></div>
+  </div>
+
+  <div class="hud-btns">
+    <span id="diff-badge" class="diff-1">1 RENK</span>
+    <button class="btn" id="btn-undo">↩ Geri Al</button>
+    <button class="btn" id="btn-hint">💡 İpucu</button>
+    <button class="btn" id="btn-new">↺ Yeni Oyun</button>
+  </div>
+</div>
+
+<!-- ══ TABLE ══ -->
+<div id="table">
+  <div id="top-row">
+    <div id="foundation-area"></div>
+    <div id="stock-wrap">
+      <div id="stock"></div>
+      <div id="stock-lbl"></div>
+    </div>
+  </div>
+  <div id="tableau-wrap">
+    <div id="tableau"></div>
+  </div>
+</div>
+
+<!-- Ghost for drag -->
+<div id="ghost"></div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- ══ DIFFICULTY MODAL ══ -->
+<div class="overlay show" id="modal-diff">
+  <div class="modal">
+    <h2>♠ Spider Solitaire</h2>
+    <p>Zorluk seviyesi seç</p>
+    <div class="modal-row">
+      <div class="diff-card" data-suits="1">
+        <div class="dc-suits">♠♠</div>
+        <div class="dc-name">KOLAY</div>
+        <div class="dc-desc">Tek renk<br>Sadece Maça</div>
+      </div>
+      <div class="diff-card" data-suits="2">
+        <div class="dc-suits">♠♥</div>
+        <div class="dc-name">ORTA</div>
+        <div class="dc-desc">İki renk<br>Maça + Kupa</div>
+      </div>
+      <div class="diff-card" data-suits="4">
+        <div class="dc-suits">♠♥♦♣</div>
+        <div class="dc-name">ZOR</div>
+        <div class="dc-desc">Dört renk<br>Tüm renkler</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ WIN MODAL ══ -->
+<div class="overlay" id="modal-win">
+  <div class="modal">
+    <h2>🎉 Tebrikler!</h2>
+    <p id="win-subtitle">Oyunu tamamladın!</p>
+    <div class="score-breakdown" id="win-breakdown"></div>
+    <div class="score-total" id="win-total"></div>
+    <div class="modal-row">
+      <button class="btn" onclick="G.newGame(G.difficulty)" style="font-size:.9rem;padding:10px 24px">Tekrar Oyna</button>
+      <button class="btn" onclick="document.getElementById('modal-diff').classList.add('show')" style="font-size:.9rem;padding:10px 24px">Zorluk Seç</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ════════════════════════════════════════════════════════
+   CONSTANTS
+════════════════════════════════════════════════════════ */
+const RANKS  = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const RVAL   = {};   // rank → numeric value (A=1..K=13)
+RANKS.forEach((r,i) => RVAL[r] = i+1);
+const SYM    = {S:'♠',H:'♥',D:'♦',C:'♣'};
+const SUITS_BY_DIFF = { 1:['S'], 2:['S','H'], 4:['S','H','D','C'] };
+const DIFF_LABEL    = { 1:'1 RENK', 2:'2 RENK', 4:'4 RENK' };
+const DIFF_CLASS    = { 1:'diff-1', 2:'diff-2', 4:'diff-4' };
+const OVERLAP       = 26;   // px between stacked face-up cards
+const OVERLAP_FD    = 16;   // px between face-down cards
+
+/* ════════════════════════════════════════════════════════
+   DOM REFS
+════════════════════════════════════════════════════════ */
+const $tableau   = document.getElementById('tableau');
+const $found     = document.getElementById('foundation-area');
+const $stock     = document.getElementById('stock');
+const $stockLbl  = document.getElementById('stock-lbl');
+const $ghost     = document.getElementById('ghost');
+const $toast     = document.getElementById('toast');
+const $score     = document.getElementById('s-score');
+const $moves     = document.getElementById('s-moves');
+const $time      = document.getElementById('s-time');
+const $stockHUD  = document.getElementById('s-stock');
+const $foundHUD  = document.getElementById('s-found');
+const $badge     = document.getElementById('diff-badge');
+const $btnUndo   = document.getElementById('btn-undo');
+const $btnHint   = document.getElementById('btn-hint');
+const $modalWin  = document.getElementById('modal-win');
+const $modalDiff = document.getElementById('modal-diff');
+
+/* ════════════════════════════════════════════════════════
+   GAME STATE (module pattern)
+════════════════════════════════════════════════════════ */
+const G = (() => {
+  let cols      = [];   // 10 arrays of card objects
+  let stock     = [];   // remaining deal cards
+  let found     = 0;    // completed sets
+  let moves     = 0;
+  let score     = 500;
+  let seconds   = 0;
+  let timerID   = null;
+  let history   = [];   // undo stack
+  let difficulty = 1;
+  let hintTargets= [];  // highlighted cols for hint
+
+  /* ── Card factory ──────────────────────────── */
+  function makeCard(rank, suit, id) {
+    return { rank, suit, id, faceUp: false };
+  }
+
+  function buildDeck(suits) {
+    // 104 cards: 8 copies distributed across chosen suits
+    // suits=1 → 8 copies of Spades
+    // suits=2 → 4 copies each of S,H  (4×13×2=104)
+    // suits=4 → 2 copies each of S,H,D,C (2×13×4=104)
+    const copies = 8 / suits.length;
+    const deck = [];
+    let id = 0;
+    for (let c = 0; c < copies; c++) {
+      for (const s of suits) {
+        for (const r of RANKS) {
+          deck.push(makeCard(r, s, id++));
+        }
+      }
+    }
+    return deck;
+  }
+
+  function shuffle(arr) {
+    for (let i = arr.length-1; i > 0; i--) {
+      const j = (Math.random()*(i+1))|0;
+      [arr[i],arr[j]] = [arr[j],arr[i]];
+    }
+    return arr;
+  }
+
+  /* ── Serialisation (deep clone for undo) ────── */
+  function snapShot() {
+    return {
+      cols:  cols.map(col => col.map(c => Object.assign({},c))),
+      stock: stock.map(c => Object.assign({},c)),
+      found, moves, score,
+    };
+  }
+  function restoreSnap(s) {
+    cols  = s.cols.map(col => col.map(c => Object.assign({},c)));
+    stock = s.stock.map(c => Object.assign({},c));
+    found = s.found; moves = s.moves; score = s.score;
+  }
+
+  /* ── Timer ──────────────────────────────────── */
+  function startTimer() {
+    clearInterval(timerID);
+    seconds = 0;
+    timerID = setInterval(() => {
+      seconds++;
+      // Score decays: -1 per 10 seconds
+      if (seconds % 10 === 0) { score = Math.max(0, score - 1); }
+      const m = (seconds/60)|0, s = seconds%60;
+      $time.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+      $score.textContent = score;
+    }, 1000);
+  }
+
+  /* ── Public: newGame ────────────────────────── */
+  function newGame(diff) {
+    difficulty = diff || difficulty;
+    $modalDiff.classList.remove('show');
+    $modalWin.classList.remove('show');
+    clearInterval(timerID);
+
+    cols   = Array.from({length:10}, () => []);
+    found  = 0; moves = 0; score = 500;
+    history = [];
+    hintTargets = [];
+    clearHints();
+
+    const suits = SUITS_BY_DIFF[difficulty];
+    const deck  = shuffle(buildDeck(suits));
+
+    // Deal: cols 0-3 get 6 cards, cols 4-9 get 5 cards → total 54
+    // Stock: remaining 50 cards (5 deals of 10)
+    let idx = 0;
+    for (let c = 0; c < 10; c++) {
+      const n = c < 4 ? 6 : 5;
+      for (let i = 0; i < n; i++) cols[c].push(deck[idx++]);
+      cols[c][cols[c].length-1].faceUp = true;
+    }
+    stock = deck.slice(idx);
+
+    // Update badge
+    $badge.textContent = DIFF_LABEL[difficulty];
+    $badge.className   = DIFF_CLASS[difficulty];
+
+    $btnUndo.disabled  = true;
+
+    startTimer();
+    render();
+    updateHUD();
+  }
+
+  /* ── HUD ────────────────────────────────────── */
+  function updateHUD() {
+    $score.textContent  = score;
+    $moves.textContent  = moves;
+    $stockHUD.textContent = `${Math.floor(stock.length/10)}x`;
+    $foundHUD.textContent = `${found}/8`;
+    $btnUndo.disabled   = history.length === 0;
+  }
+
+  /* ════════════════════════════════════════════
+     RENDER  (virtual-DOM-lite: diff on columns)
+  ════════════════════════════════════════════ */
+  function render() {
+    renderFoundation();
+    renderStock();
+    renderTableau();
+    updateHUD();
+  }
+
+  /* Foundation slots */
+  function renderFoundation() {
+    $found.innerHTML = '';
+    for (let i = 0; i < 8; i++) {
+      const d = document.createElement('div');
+      d.className = 'f-slot' + (i < found ? ' filled' : '');
+      if (i < found) {
+        d.innerHTML = `<span class="f-sym">♠</span><span class="f-lbl">K→A</span>`;
+      }
+      $found.appendChild(d);
+    }
+  }
+
+  /* Stock pile visual */
+  function renderStock() {
+    $stock.innerHTML = '';
+    if (stock.length === 0) {
+      $stock.className = 'empty';
+      $stockLbl.textContent = 'Boş';
+      return;
+    }
+    $stock.className = '';
+    $stockLbl.textContent = `${Math.floor(stock.length/10)} kez dağıtım`;
+    const layers = Math.min(3, Math.ceil(stock.length/10));
+    for (let i = layers-1; i >= 0; i--) {
+      const d = document.createElement('div');
+      d.style.cssText = `
+        position:absolute;width:var(--card-w);height:var(--card-h);
+        border-radius:var(--card-r);
+        background:linear-gradient(140deg,#1c3f6e,#0d2240,#1c3f6e);
+        border:1px solid rgba(255,255,255,.1);
+        top:${-i*2}px;left:${i*1}px;
+        box-shadow:0 2px 6px rgba(0,0,0,.4);
+      `;
+      $stock.appendChild(d);
+    }
+  }
+
+  /* Tableau – full redraw each time (fast enough for 104 cards) */
+  function renderTableau() {
+    $tableau.innerHTML = '';
+    cols.forEach((col, ci) => {
+      const colDiv = document.createElement('div');
+      colDiv.className = 'col';
+      colDiv.dataset.ci = ci;
+
+      if (col.length === 0) {
+        colDiv.appendChild(Object.assign(document.createElement('div'), {className:'col-placeholder'}));
+        colDiv.style.height = 'var(--card-h)';
+      } else {
+        const h = calcColHeight(col);
+        colDiv.style.height = h + 'px';
+        col.forEach((card, idx) => {
+          const el = buildCardEl(card, ci, idx, col);
+          el.style.top = calcCardTop(col, idx) + 'px';
+          colDiv.appendChild(el);
+        });
+      }
+
+      $tableau.appendChild(colDiv);
+    });
+  }
+
+  /* Calculate y-offset for card at position idx in col */
+  function calcCardTop(col, idx) {
+    let top = 0;
+    for (let i = 0; i < idx; i++) {
+      top += col[i].faceUp ? OVERLAP : OVERLAP_FD;
+    }
+    return top;
+  }
+
+  function calcColHeight(col) {
+    let h = 0;
+    col.forEach((c, i) => {
+      h += i === col.length-1 ? 100 : (c.faceUp ? OVERLAP : OVERLAP_FD);
+    });
+    return h;
+  }
+
+  /* Build a single card DOM element */
+  function buildCardEl(card, ci, idx, col) {
+    const el = document.createElement('div');
+    el.className = `card ${card.suit} ${card.faceUp ? 'fu' : 'fd'}`;
+    el.dataset.ci  = ci;
+    el.dataset.idx = idx;
+
+    if (card.faceUp) {
+      const sym = SYM[card.suit];
+      el.innerHTML = `
+        <div class="ct">${card.rank}\n${sym}</div>
+        <div class="cc">${sym}</div>
+        <div class="cb">${card.rank}\n${sym}</div>`;
+
+      // Pointer events for drag (works mouse + touch)
+      el.addEventListener('pointerdown', e => onPointerDown(e, ci, idx));
+    }
+
+    return el;
+  }
+
+  /* ════════════════════════════════════════════
+     DRAG  —  Pointer Events (fix all DnD bugs)
+  ════════════════════════════════════════════ */
+  let drag = null;
+  /*
+    drag = {
+      ci, idx,           source column & card index
+      cards,             cards being moved
+      startX, startY,    pointer start
+      offsetX, offsetY,  offset within ghost
+      moved,             bool: has pointer moved?
+    }
+  */
+
+  function onPointerDown(e, ci, idx) {
+    if (e.button !== undefined && e.button !== 0) return; // left only
+    e.preventDefault();
+
+    const col = cols[ci];
+    if (!canPickup(col, idx)) return;
+
+    const cards = col.slice(idx);
+    const rect  = e.currentTarget.getBoundingClientRect();
+
+    drag = {
+      ci, idx, cards,
+      startX: e.clientX, startY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      moved: false,
+    };
+
+    // Build ghost
+    $ghost.innerHTML = '';
+    cards.forEach((c, i) => {
+      const g = buildCardEl(c, -1, i, cards);
+      g.style.position = 'relative';
+      g.style.top      = 'auto';
+      g.style.left     = 'auto';
+      if (i > 0) g.style.marginTop = `-${100 - OVERLAP}px`;
+      $ghost.appendChild(g);
+    });
+    $ghost.style.display = 'block';
+    positionGhost(e.clientX, e.clientY);
+
+    // Dim source cards
+    const colDiv = $tableau.children[ci];
+    const cardEls = colDiv.querySelectorAll('.card');
+    for (let i = idx; i < cardEls.length; i++) cardEls[i].classList.add('dragging');
+
+    document.addEventListener('pointermove', onPointerMove, {passive:false});
+    document.addEventListener('pointerup',   onPointerUp);
+    document.addEventListener('pointercancel', cancelDrag);
+  }
+
+  function onPointerMove(e) {
+    if (!drag) return;
+    e.preventDefault();
+    if (!drag.moved && (Math.abs(e.clientX-drag.startX)>4 || Math.abs(e.clientY-drag.startY)>4)) {
+      drag.moved = true;
+    }
+    positionGhost(e.clientX, e.clientY);
+
+    // Highlight valid drop targets
+    clearDropHighlights();
+    const target = findDropTarget(e.clientX, e.clientY);
+    if (target !== null) {
+      const colDiv = $tableau.children[target];
+      const valid  = canDropCards(drag.cards, cols[target]);
+      colDiv.classList.add(valid ? 'drop-ok' : 'drop-bad');
+    }
+  }
+
+  function onPointerUp(e) {
+    document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerup',   onPointerUp);
+    document.removeEventListener('pointercancel', cancelDrag);
+
+    if (!drag) return;
+
+    clearDropHighlights();
+    $ghost.style.display = 'none';
+
+    // Un-dim
+    const colDiv = $tableau.children[drag.ci];
+    colDiv?.querySelectorAll('.card.dragging').forEach(el => el.classList.remove('dragging'));
+
+    if (!drag.moved) { drag = null; return; }
+
+    const target = findDropTarget(e.clientX, e.clientY);
+    if (target !== null && target !== drag.ci) {
+      attemptMove(drag.ci, drag.idx, target);
+    }
+
+    drag = null;
+  }
+
+  function cancelDrag() {
+    drag = null;
+    $ghost.style.display = 'none';
+    document.querySelectorAll('.card.dragging').forEach(el => el.classList.remove('dragging'));
+    clearDropHighlights();
+    document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerup',   onPointerUp);
+    document.removeEventListener('pointercancel', cancelDrag);
+  }
+
+  function positionGhost(cx, cy) {
+    $ghost.style.left = (cx - drag.offsetX) + 'px';
+    $ghost.style.top  = (cy - drag.offsetY) + 'px';
+  }
+
+  /* Find which column the pointer is over */
+  function findDropTarget(cx, cy) {
+    const colDivs = $tableau.children;
+    for (let i = 0; i < colDivs.length; i++) {
+      const r = colDivs[i].getBoundingClientRect();
+      // Widen hit area a bit
+      if (cx >= r.left-4 && cx <= r.right+4 && cy >= r.top-4 && cy <= r.bottom+80) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  function clearDropHighlights() {
+    $tableau.querySelectorAll('.col.drop-ok,.col.drop-bad').forEach(el => {
+      el.classList.remove('drop-ok','drop-bad');
+    });
+  }
+
+  /* ════════════════════════════════════════════
+     MOVE LOGIC
+  ════════════════════════════════════════════ */
+  function canPickup(col, fromIdx) {
+    if (fromIdx >= col.length) return false;
+    if (!col[fromIdx].faceUp)  return false;
+    // All cards from fromIdx onward must be face-up and in descending order
+    // (same suit not required for pickup – only for scoring/valid-move)
+    for (let i = fromIdx; i < col.length-1; i++) {
+      if (!col[i+1].faceUp) return false;
+      if (RVAL[col[i].rank] !== RVAL[col[i+1].rank]+1) return false;
+    }
+    return true;
+  }
+
+  function canDropCards(moving, toCol) {
+    if (toCol.length === 0) return true;
+    const top = toCol[toCol.length-1];
+    if (!top.faceUp) return false;
+    return RVAL[top.rank] === RVAL[moving[0].rank]+1;
+  }
+
+  /* Is the moving stack same-suit throughout? */
+  function isSameSuitStack(cards) {
+    const s = cards[0].suit;
+    return cards.every(c => c.suit === s);
+  }
+
+  function attemptMove(fromCi, fromIdx, toCi) {
+    const fromCol = cols[fromCi];
+    const toCol   = cols[toCi];
+    const moving  = fromCol.slice(fromIdx);
+
+    if (!canDropCards(moving, toCol)) {
+      showToast('Geçersiz hamle!');
+      return;
+    }
+
+    saveHistory();
+
+    // Apply move
+    fromCol.splice(fromIdx, moving.length);
+    moving.forEach(c => toCol.push(c));
+
+    // Flip top of source if face-down
+    if (fromCol.length > 0 && !fromCol[fromCol.length-1].faceUp) {
+      fromCol[fromCol.length-1].faceUp = true;
+      score += 5; // bonus for revealing
+    }
+
+    // Score: +1 per card moved if same-suit, else 0
+    if (isSameSuitStack(moving)) score = Math.max(0, score - 1);
+    else score = Math.max(0, score - 2); // cross-suit costs more
+
+    moves++;
+    clearHints();
+    checkComplete();
+    render();
+  }
+
+  /* ════════════════════════════════════════════
+     STOCK DEAL
+  ════════════════════════════════════════════ */
+  $stock.addEventListener('click', () => {
+    if (stock.length === 0)  { showToast('Deste tamamen boş!'); return; }
+    if (stock.length < 10)   { showToast('Yeterli kart yok!'); return; }
+
+    saveHistory();
+    for (let ci = 0; ci < 10; ci++) {
+      const c = stock.pop();
+      c.faceUp = true;
+      cols[ci].push(c);
+    }
+    score = Math.max(0, score - 5); // deal penalty
+    moves++;
+    clearHints();
+    checkComplete();
+    render();
+  });
+
+  /* ════════════════════════════════════════════
+     COMPLETE SERIES CHECK
+  ════════════════════════════════════════════ */
+  function checkComplete() {
+    let again = true;
+    while (again) {
+      again = false;
+      for (let ci = 0; ci < 10; ci++) {
+        const col = cols[ci];
+        if (col.length < 13) continue;
+        const start = col.length - 13;
+        if (isKingToAce(col, start)) {
+          triggerCompleteAnim(ci, start);
+          col.splice(start, 13);
+          if (col.length > 0 && !col[col.length-1].faceUp) {
+            col[col.length-1].faceUp = true;
+          }
+          found++;
+          score += 100; // big bonus
+          again = true;
+          break;
+        }
+      }
+    }
+    updateHUD();
+    if (found === 8) setTimeout(showWin, 500);
+  }
+
+  function isKingToAce(col, start) {
+    if (!col[start].faceUp) return false;
+    const suit = col[start].suit;
+    if (col[start].rank !== 'K') return false;
+    for (let i = 0; i < 13; i++) {
+      const c = col[start+i];
+      if (!c.faceUp || c.suit !== suit || RVAL[c.rank] !== 13-i) return false;
+    }
+    return true;
+  }
+
+  function triggerCompleteAnim(ci, startIdx) {
+    const colDiv = $tableau.children[ci];
+    if (!colDiv) return;
+    const cardEls = colDiv.querySelectorAll('.card');
+    for (let i = startIdx; i < startIdx+13; i++) {
+      if (cardEls[i]) {
+        cardEls[i].classList.add('completing');
+        cardEls[i].style.zIndex = 100 + i;
+      }
+    }
+  }
+
+  /* ════════════════════════════════════════════
+     WIN SCREEN
+  ════════════════════════════════════════════ */
+  function showWin() {
+    clearInterval(timerID);
+    const timeBonus = Math.max(0, 300 - seconds);
+    const totalScore = score + timeBonus;
+
+    const m = (seconds/60)|0, s = seconds%60;
+    document.getElementById('win-subtitle').textContent =
+      `${moves} hamlede, ${m}:${s.toString().padStart(2,'0')} sürede tamamladın!`;
+
+    const bd = document.getElementById('win-breakdown');
+    bd.innerHTML = `
+      <span>Temel Puan</span>     <span class="sb-val">${score}</span>
+      <span>Süre Bonusu (${m}:${s.toString().padStart(2,'0')})</span> <span class="sb-val">+${timeBonus}</span>
+    `;
+    document.getElementById('win-total').textContent = `Toplam: ${totalScore}`;
+    $modalWin.classList.add('show');
+  }
+
+  /* ════════════════════════════════════════════
+     UNDO
+  ════════════════════════════════════════════ */
+  function saveHistory() {
+    history.push(snapShot());
+    if (history.length > 60) history.shift();
+    $btnUndo.disabled = false;
+  }
+
+  function undo() {
+    if (history.length === 0) { showToast('Geri alınacak hamle yok!'); return; }
+    restoreSnap(history.pop());
+    clearHints();
+    render();
+    showToast('↩ Hamle geri alındı');
+  }
+
+  /* ════════════════════════════════════════════
+     HINT
+  ════════════════════════════════════════════ */
+  function hint() {
+    clearHints();
+    // Find first valid same-suit move
+    for (let fi = 0; fi < 10; fi++) {
+      const fromCol = cols[fi];
+      if (fromCol.length === 0) continue;
+      // Find bottommost movable stack that is same suit
+      for (let idx = fromCol.length-1; idx >= 0; idx--) {
+        if (!canPickup(fromCol, idx)) break;
+        if (!isSameSuitStack(fromCol.slice(idx))) continue;
+        // Can we drop it somewhere?
+        for (let ti = 0; ti < 10; ti++) {
+          if (ti === fi) continue;
+          if (canDropCards(fromCol.slice(idx), cols[ti])) {
+            // Highlight source top and target top
+            const fromDiv = $tableau.children[fi];
+            const toDiv   = $tableau.children[ti];
+            const srcCards = fromDiv.querySelectorAll('.card');
+            if (srcCards[idx]) srcCards[idx].classList.add('can-drop-here');
+            const toCards  = toDiv.querySelectorAll('.card');
+            const last = toCards[toCards.length-1];
+            if (last) last.classList.add('can-drop-here');
+            hintTargets = [srcCards[idx], last].filter(Boolean);
+            showToast('💡 İpucu gösteriliyor');
+            setTimeout(clearHints, 2500);
+            return;
+          }
+        }
+      }
+    }
+    showToast('Geçerli ipucu bulunamadı!');
+  }
+
+  function clearHints() {
+    document.querySelectorAll('.can-drop-here').forEach(el => el.classList.remove('can-drop-here'));
+    hintTargets = [];
+  }
+
+  /* ════════════════════════════════════════════
+     TOAST
+  ════════════════════════════════════════════ */
+  let _toastTimer = null;
+  function showToast(msg) {
+    $toast.textContent = msg;
+    $toast.classList.add('show');
+    clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => $toast.classList.remove('show'), 2200);
+  }
+
+  /* ── Button wiring ── */
+  $btnUndo.addEventListener('click', undo);
+  $btnHint.addEventListener('click', hint);
+  document.getElementById('btn-new').addEventListener('click', () => {
+    $modalDiff.classList.add('show');
+  });
+
+  /* ── Difficulty modal ── */
+  document.querySelectorAll('.diff-card').forEach(card => {
+    card.addEventListener('click', () => {
+      newGame(parseInt(card.dataset.suits));
+    });
+  });
+
+  /* ── Keyboard shortcuts ── */
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey && e.key === 'z') undo();
+    if (e.key === 'h' || e.key === 'H') hint();
+  });
+
+  return { newGame, undo, hint, get difficulty(){ return difficulty; } };
+})();
+</script>
+</body>
+</html>
